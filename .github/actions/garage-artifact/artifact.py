@@ -3,6 +3,7 @@
 import fnmatch
 import glob
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -10,6 +11,8 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -20,6 +23,26 @@ BROKERS = {
     'tailnet': 'https://nx-cache.taile99f5b.ts.net/artifacts/presign',
 }
 CHUNK = 1024 * 1024
+TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504}
+
+
+def describe(error):
+    """Class and HTTP status only: urllib messages may carry presigned URLs or tokens."""
+    return f'{type(error).__name__} {error.code}' if isinstance(error, urllib.error.HTTPError) else type(error).__name__
+
+
+def retry(step, *args, attempts=4, **kwargs):
+    """Each attempt re-signs and restarts its transfer, so a dropped connection or a broker or
+    storage 5xx does not fail a deploy job; any other HTTP status still fails at once."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return step(*args, **kwargs)
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as error:
+            if attempt == attempts or (isinstance(error, urllib.error.HTTPError) and error.code not in TRANSIENT_STATUS):
+                raise
+            print(f'::warning::Garage transfer attempt {attempt} of {attempts} failed ({describe(error)}); retrying',
+                  file=sys.stderr)
+            time.sleep(2 ** attempt)
 
 
 def request_json(url, payload=None, headers=None):
@@ -111,14 +134,18 @@ def upload(name, paths, missing='warn', hidden=False):
         if size > 5 * 1024**3:
             raise ValueError('Artifact exceeds 5 GiB limit')
         sha = digest_file(archive)
-        signed = presign('put', name=name, sha256=sha, size=size)
-        with archive.open('rb') as source:
-            req = urllib.request.Request(signed['url'], source, headers=signed['headers'], method='PUT')
-            with urllib.request.urlopen(req, timeout=300) as response:
-                if response.status not in (200, 201, 204):
-                    raise ValueError('Artifact upload failed')
+        retry(put, archive, name, sha, size)
         with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
             output.write(f'artifact-digest={sha}\n')
+
+
+def put(archive, name, sha, size):
+    signed = presign('put', name=name, sha256=sha, size=size)
+    with archive.open('rb') as source:
+        req = urllib.request.Request(signed['url'], source, headers=signed['headers'], method='PUT')
+        with urllib.request.urlopen(req, timeout=300) as response:
+            if response.status not in (200, 201, 204):
+                raise ValueError('Artifact upload failed')
 
 
 def safe_extract(archive, destination):
@@ -189,13 +216,17 @@ def safe_extract(archive, destination):
                 destination.joinpath(*PurePosixPath(member.name).parts).chmod(member.mode & 0o777)
 
 
+def list_page(run_id, run_attempt, continuation):
+    signed = presign('list', runId=run_id, runAttempt=run_attempt, continuationToken=continuation)
+    req = urllib.request.Request(signed['url'], headers=signed['headers'])
+    with urllib.request.urlopen(req, timeout=60) as response:
+        return ET.parse(response).getroot()
+
+
 def list_names(run_id, run_attempt):
     names, continuation = [], None
     while True:
-        signed = presign('list', runId=run_id, runAttempt=run_attempt, continuationToken=continuation)
-        req = urllib.request.Request(signed['url'], headers=signed['headers'])
-        with urllib.request.urlopen(req, timeout=60) as response:
-            root = ET.parse(response).getroot()
+        root = retry(list_page, run_id, run_attempt, continuation)
         prefix = f'runs/{run_id}/{run_attempt}/'
         for element in root.findall('.//{*}Contents/{*}Key'):
             key = element.text or ''
@@ -210,6 +241,21 @@ def list_names(run_id, run_attempt):
     return names
 
 
+def fetch(item, run_id, run_attempt, archive):
+    """Write one artifact to archive (truncated per attempt); returns its digest and the stored one."""
+    signed = presign('get', name=item, runId=run_id, runAttempt=run_attempt)
+    sha = hashlib.sha256()
+    req = urllib.request.Request(signed['url'], headers=signed['headers'])
+    with urllib.request.urlopen(req, timeout=300) as response, archive.open('wb') as sink:
+        expected = response.headers.get('x-amz-meta-sha256')
+        if not expected or len(expected) != 64:
+            raise ValueError('Artifact checksum metadata missing')
+        for block in iter(lambda: response.read(CHUNK), b''):
+            sha.update(block)
+            sink.write(block)
+    return sha.hexdigest(), expected
+
+
 def download(name, path, pattern='', merge=False, run_id=None, run_attempt=None, expected_digest=''):
     run_id = run_id or os.environ['GITHUB_RUN_ID']
     run_attempt = run_attempt or os.environ['GITHUB_RUN_ATTEMPT']
@@ -222,24 +268,15 @@ def download(name, path, pattern='', merge=False, run_id=None, run_attempt=None,
     if expected_digest and len(names) != 1:
         raise ValueError('Expected digest requires a single artifact')
     for item in names:
-        signed = presign('get', name=item, runId=run_id, runAttempt=run_attempt)
         with tempfile.TemporaryDirectory() as directory:
             archive = Path(directory) / 'artifact.tar.gz'
-            sha = hashlib.sha256()
-            req = urllib.request.Request(signed['url'], headers=signed['headers'])
-            with urllib.request.urlopen(req, timeout=300) as response, archive.open('wb') as sink:
-                expected = response.headers.get('x-amz-meta-sha256')
-                if not expected or len(expected) != 64:
-                    raise ValueError('Artifact checksum metadata missing')
-                for block in iter(lambda: response.read(CHUNK), b''):
-                    sha.update(block)
-                    sink.write(block)
-            if sha.hexdigest() != expected or (expected_digest and sha.hexdigest() != expected_digest):
+            digest, expected = retry(fetch, item, run_id, run_attempt, archive)
+            if digest != expected or (expected_digest and digest != expected_digest):
                 raise ValueError('Artifact checksum mismatch')
             safe_extract(archive, Path(path) / item if len(names) > 1 and not merge else path)
             if len(names) == 1:
                 with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-                    output.write(f'artifact-digest={sha.hexdigest()}\n')
+                    output.write(f'artifact-digest={digest}\n')
 
 
 def link(name, pattern='', run_id=None, run_attempt=None):
@@ -251,7 +288,7 @@ def link(name, pattern='', run_id=None, run_attempt=None):
         raise ValueError('No artifacts matched requested name/pattern')
     links = []
     for item in names:
-        signed = presign('get', name=item, runId=run_id, runAttempt=run_attempt, tailnet=True)
+        signed = retry(presign, 'get', name=item, runId=run_id, runAttempt=run_attempt, tailnet=True)
         if signed['headers']:
             raise ValueError('Artifact GET requires browser-incompatible headers')
         label = item.replace('\\', '\\\\').replace('[', '\\[').replace(']', '\\]')
@@ -294,5 +331,5 @@ if __name__ == '__main__':
         main()
     except Exception as error:
         # urllib exceptions may include presigned URLs or bearer tokens: never print them.
-        print(f'::error::{error}' if isinstance(error, (ValueError, KeyError)) else '::error::Garage artifact transfer failed', file=sys.stderr)
+        print(f'::error::{error}' if isinstance(error, (ValueError, KeyError)) else f'::error::Garage artifact transfer failed ({describe(error)})', file=sys.stderr)
         sys.exit(1)

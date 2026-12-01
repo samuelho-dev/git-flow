@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run with python3 -m unittest discover -s tests -p 'test_garage_artifact.py'."""
 from contextlib import redirect_stderr, redirect_stdout
+import hashlib
 import importlib.util
 import io
 import os
@@ -123,6 +124,51 @@ class ArtifactTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
                     artifact.download('plan', Path(folder) / 'output')
             self.assertFalse((Path(folder) / 'output').exists())
+
+    def test_download_retries_dropped_connection_but_not_missing_artifact(self):
+        payload = io.BytesIO()
+        with tarfile.open(fileobj=payload, mode='w:gz') as tar:
+            info = tarfile.TarInfo('plan.json')
+            info.size = 2
+            tar.addfile(info, io.BytesIO(b'{}'))
+        body = payload.getvalue()
+
+        class Response(io.BytesIO):
+            headers = {'x-amz-meta-sha256': hashlib.sha256(body).hexdigest()}
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                self.close()
+
+        not_found = artifact.urllib.error.HTTPError('https://garage.invalid/object?X-Amz-Signature=secret',
+                                                    404, 'Not Found', {}, None)
+        for failures, raised in (([ConnectionResetError()], None), ([not_found], artifact.urllib.error.HTTPError)):
+            with tempfile.TemporaryDirectory() as folder:
+                calls = []
+
+                def urlopen(*_args, **_kw):
+                    calls.append(1)
+                    if len(calls) <= len(failures):
+                        raise failures[len(calls) - 1]
+                    return Response(body)
+
+                output, stderr = Path(folder) / 'output', io.StringIO()
+                with patch.object(artifact, 'presign', return_value={'url': 'https://garage.invalid/object', 'headers': {}}), \
+                     patch.object(artifact.urllib.request, 'urlopen', side_effect=urlopen), \
+                     patch.object(artifact.time, 'sleep') as sleep, redirect_stderr(stderr), \
+                     patch.dict(os.environ, {'GITHUB_RUN_ID': '1', 'GITHUB_RUN_ATTEMPT': '1',
+                                             'GITHUB_OUTPUT': str(Path(folder) / 'github-output')}):
+                    if raised:
+                        with self.assertRaises(raised) as caught:
+                            artifact.download('plan', output)
+                        self.assertEqual(artifact.describe(caught.exception), 'HTTPError 404')
+                        self.assertEqual((len(calls), sleep.call_count), (1, 0))
+                    else:
+                        artifact.download('plan', output)
+                        self.assertEqual((output / 'plan.json').read_bytes(), b'{}')
+                        self.assertEqual((len(calls), sleep.call_count), (2, 1))
+                        self.assertIn('attempt 1 of 4 failed (ConnectionResetError)', stderr.getvalue())
+                self.assertNotIn('Signature', stderr.getvalue())
 
     def test_link_keeps_urls_private_and_rejects_browser_headers(self):
         url = 'https://garage.tailnet.invalid/archive?X-Amz-Signature=secret'
