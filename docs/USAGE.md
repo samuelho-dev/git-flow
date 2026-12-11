@@ -563,6 +563,7 @@ Generate a Terraform plan and post a summary comment on the PR. Plans are stored
 |--------|-------------|
 | `has-changes` | `true` if the plan contains infrastructure changes |
 | `plan-artifact-name` | Name of the uploaded plan artifact |
+| `plan-attempt` | Run attempt that uploaded the plan artifact; pass it as `plan-run-attempt` to `terraform-apply.yml` |
 | `plan-sha256` | SHA-256 of the archived plan; pass this to `terraform-apply.yml` |
 
 #### Examples
@@ -653,6 +654,7 @@ jobs:
       terraform-path: terraform/environments/prod
       plan-artifact-name: ${{ needs.plan.outputs.plan-artifact-name }}
       plan-sha256: ${{ needs.plan.outputs.plan-sha256 }}
+      plan-run-attempt: ${{ needs.plan.outputs.plan-attempt }}
       environment: production
     secrets:
       aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
