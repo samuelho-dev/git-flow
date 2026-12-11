@@ -125,7 +125,7 @@ class ArtifactTest(unittest.TestCase):
                     artifact.download('plan', Path(folder) / 'output')
             self.assertFalse((Path(folder) / 'output').exists())
 
-    def test_download_retries_dropped_connection_but_not_missing_artifact(self):
+    def test_download_retries_transient_transfers_but_not_missing_artifact(self):
         payload = io.BytesIO()
         with tarfile.open(fileobj=payload, mode='w:gz') as tar:
             info = tarfile.TarInfo('plan.json')
@@ -142,7 +142,10 @@ class ArtifactTest(unittest.TestCase):
 
         not_found = artifact.urllib.error.HTTPError('https://garage.invalid/object?X-Amz-Signature=secret',
                                                     404, 'Not Found', {}, None)
-        for failures, raised in (([ConnectionResetError()], None), ([not_found], artifact.urllib.error.HTTPError)):
+        forbidden = artifact.urllib.error.HTTPError('https://garage.invalid/object?X-Amz-Signature=secret',
+                                                    403, 'Forbidden', {}, None)
+        for failures, raised in (([ConnectionResetError()], None), ([forbidden], None),
+                                 ([not_found], artifact.urllib.error.HTTPError)):
             with tempfile.TemporaryDirectory() as folder:
                 calls = []
 
@@ -167,7 +170,7 @@ class ArtifactTest(unittest.TestCase):
                         artifact.download('plan', output)
                         self.assertEqual((output / 'plan.json').read_bytes(), b'{}')
                         self.assertEqual((len(calls), sleep.call_count), (2, 1))
-                        self.assertIn('attempt 1 of 4 failed (ConnectionResetError)', stderr.getvalue())
+                        self.assertIn(f'attempt 1 of 4 failed ({artifact.describe(failures[0])})', stderr.getvalue())
                 self.assertNotIn('Signature', stderr.getvalue())
 
     def test_link_keeps_urls_private_and_rejects_browser_headers(self):

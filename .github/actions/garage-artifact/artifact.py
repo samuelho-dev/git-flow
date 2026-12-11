@@ -23,7 +23,7 @@ BROKERS = {
     'tailnet': 'https://nx-cache.taile99f5b.ts.net/artifacts/presign',
 }
 CHUNK = 1024 * 1024
-TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504}
+TRANSIENT_STATUS = {403, 408, 429, 500, 502, 503, 504}
 
 
 def describe(error):
