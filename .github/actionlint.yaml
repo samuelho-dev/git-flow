@@ -1,0 +1,4 @@
+# Homelab runner scale sets (ai-dev-env github-actions-runners chart) this repo's jobs use.
+self-hosted-runner:
+  labels:
+    - git-flow-runners
