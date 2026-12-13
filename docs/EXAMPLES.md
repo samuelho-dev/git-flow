@@ -2,6 +2,11 @@
 
 Complete examples for common CI/CD scenarios using git-flow reusable workflows.
 
+Every job runs on a self-hosted pool of the calling repository: `<your-repo>-runners`
+stands for its lean pool, `<your-repo>-dind-runners` for its Docker-in-Docker pool.
+Jobs that run Docker need the dind pool. git-flow's reusable workflows have no
+GitHub-hosted default.
+
 ## Table of Contents
 
 1. [Complete CI/CD Pipeline](#complete-cicd-pipeline)
@@ -60,6 +65,7 @@ jobs:
     needs: [scan-secrets, scan-vulnerabilities]
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       context: .
       dockerfile: ./Dockerfile
       image: my-app
@@ -87,7 +93,7 @@ jobs:
     name: Deploy to Production
     needs: [build, sbom]
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - name: Deploy notification
         run: echo "Deploy to production with tag sha-${{ github.sha }}"
@@ -132,6 +138,7 @@ jobs:
     needs: [security, secrets]
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       context: .
       dockerfile: ./services/backend/Dockerfile
       image: my-app-backend
@@ -146,6 +153,7 @@ jobs:
     needs: [security, secrets]
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       context: .
       dockerfile: ./services/frontend/Dockerfile
       image: my-app-frontend
@@ -160,6 +168,7 @@ jobs:
     needs: [security, secrets]
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       context: .
       dockerfile: ./services/worker/Dockerfile
       image: my-app-worker
@@ -171,7 +180,7 @@ jobs:
   summary:
     name: Build Summary
     needs: [build-backend, build-frontend, build-worker]
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - name: Generate summary
         run: |
@@ -252,7 +261,7 @@ jobs:
     name: Security Report
     needs: [gitleaks, trivy-fs, trivy-config, trivy-image, sbom-scan]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - name: Generate security report
         run: |
@@ -287,6 +296,7 @@ jobs:
     name: Build Multi-Platform Image
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       context: .
       dockerfile: ./Dockerfile
       image: my-app
@@ -295,7 +305,7 @@ jobs:
       scan: true
       sign: true
       sbom: true
-      cache-registry: true
+      cache-repository: build-cache.build-cache.svc.cluster.local:5000/<your-repo>/buildcache
       build-args: |
         VERSION=${{ github.ref_name }}
         BUILD_DATE=${{ github.event.repository.updated_at }}
@@ -305,7 +315,7 @@ jobs:
   test-amd64:
     name: Test AMD64
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - name: Test AMD64 image
         run: |
@@ -315,7 +325,7 @@ jobs:
   test-arm64:
     name: Test ARM64
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -362,6 +372,7 @@ jobs:
     needs: security
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app
       push: false  # Don't push on PR
       scan: true
@@ -375,7 +386,7 @@ jobs:
     name: PR Comment
     needs: build
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     permissions:
       pull-requests: write
     steps:
@@ -452,7 +463,7 @@ jobs:
     name: Create Report
     needs: [scan-repo, scan-secrets, scan-images, sbom-check]
     if: failure()
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - name: Create issue
         uses: actions/github-script@v7
@@ -482,7 +493,7 @@ on:
 
 jobs:
   custom-build:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     permissions:
       contents: read
       packages: write
@@ -595,7 +606,7 @@ on:
 jobs:
   # Find all charts
   find-charts:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     outputs:
       charts: ${{ steps.find.outputs.charts }}
     steps:
@@ -698,7 +709,7 @@ jobs:
     name: Post-Apply Verification
     needs: apply
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - name: Verify infrastructure
         run: |
@@ -831,6 +842,7 @@ jobs:
     name: Build & Push Image
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       context: .
       dockerfile: ./Dockerfile
       image: my-app
@@ -859,7 +871,7 @@ jobs:
   verify-deployment:
     name: Verify Deployment
     needs: argocd-sync
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - name: Verify deployment
         run: |
@@ -891,6 +903,7 @@ jobs:
   build-backend:
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app-backend
       dockerfile: ./services/backend/Dockerfile
       push: true
@@ -899,6 +912,7 @@ jobs:
   build-frontend:
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app-frontend
       dockerfile: ./services/frontend/Dockerfile
       push: true
@@ -907,6 +921,7 @@ jobs:
   build-worker:
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app-worker
       dockerfile: ./services/worker/Dockerfile
       push: true
@@ -947,7 +962,7 @@ jobs:
   deployment-summary:
     name: Deployment Summary
     needs: [sync-backend, sync-frontend, sync-worker]
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - name: Generate summary
         run: |

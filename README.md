@@ -130,6 +130,7 @@ jobs:
   build:
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       context: .
       dockerfile: ./Dockerfile
       image: my-app

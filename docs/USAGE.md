@@ -49,6 +49,7 @@ jobs:
   build:
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app
     secrets: inherit
 ```
@@ -74,12 +75,13 @@ Build, scan, sign, and push Docker images with comprehensive security features.
 | `scan` | boolean | `true` | Run Trivy vulnerability scan |
 | `sign` | boolean | `true` | Sign image with Cosign |
 | `sbom` | boolean | `true` | Generate SBOM |
-| `cache-registry` | boolean | `true` | Use registry cache for faster builds |
+| `cache-repository` | string | `''` | Registry repository for the BuildKit layer cache, without a tag; the image name is the tag. For the in-cluster `build-cache.build-cache.svc.cluster.local:5000/<repo>/buildcache`, the runner pool supplies the login (`BUILD_CACHE_USERNAME`/`BUILD_CACHE_PASSWORD`). Empty: no layer cache |
+| `trivy-server` | string | `''` | Trivy server for client/server scans with the runner image's Trivy (in-cluster: `http://trivy-service.trivy-system.svc.cluster.local:4954`). Empty: install Trivy and download its database |
 | `build-args` | string | `''` | Build arguments (KEY=VALUE, one per line) |
 | `severity` | string | `HIGH,CRITICAL` | Minimum vulnerability severity to report |
 | `upload-sarif` | boolean | `true` | Upload scan results to GitHub Security |
 | `cosign-identity-regexp` | string | `https://github.com/samuelho-dev/git-flow/.github/workflows/.*` | Cosign identity regexp for signature verification |
-| `runs-on` | string | `homelab-runners` | Runner label to use |
+| `runs-on` | string | **required** | Self-hosted runner label with a Docker daemon: a dind pool of the calling repository |
 
 #### Secrets
 
@@ -117,6 +119,7 @@ jobs:
     name: Build Backend Image
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       context: .
       dockerfile: ./docker/backend/Dockerfile
       image: my-app-backend
@@ -125,7 +128,7 @@ jobs:
       scan: true
       sign: true
       sbom: true
-      cache-registry: true
+      cache-repository: build-cache.build-cache.svc.cluster.local:5000/<your-repo>/buildcache
       build-args: |
         NODE_ENV=production
         APP_VERSION=${{ github.sha }}
@@ -138,6 +141,7 @@ jobs:
     name: Build Frontend Image
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       dockerfile: ./docker/frontend/Dockerfile
       image: my-app-frontend
       platforms: linux/amd64
@@ -716,6 +720,7 @@ jobs:
   build:
     uses: samuelho-dev/git-flow/.github/workflows/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app
       push: true
     secrets: inherit
@@ -981,7 +986,7 @@ jobs:
   notify:
     needs: sync
     if: needs.sync.outputs.result == 'pr-created'
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - run: echo "Conflict PR #${{ needs.sync.outputs.pr-number }} needs review"
 ```
@@ -999,7 +1004,7 @@ Setup Node.js with pnpm and intelligent dependency caching.
 ```yaml
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - uses: actions/checkout@v4
 
@@ -1044,7 +1049,7 @@ Install kubectl, Helm, ArgoCD CLI, and Cosign.
 ```yaml
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - uses: actions/checkout@v4
 
@@ -1176,7 +1181,7 @@ with:
 **Solution:** Check cache key and ensure dependencies haven't changed:
 ```yaml
 with:
-  cache-registry: false  # Disable registry cache
+  cache-repository: ''  # No layer cache
 ```
 
 ---

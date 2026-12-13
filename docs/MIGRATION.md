@@ -2,6 +2,11 @@
 
 Comprehensive guide for migrating from inline GitHub Actions commands to git-flow reusable workflows.
 
+Every job runs on a self-hosted pool of the calling repository: `<your-repo>-runners`
+stands for its lean pool, `<your-repo>-dind-runners` for its Docker-in-Docker pool.
+Jobs that run Docker need the dind pool. git-flow's reusable workflows have no
+GitHub-hosted default.
+
 ## Table of Contents
 
 1. [Why Migrate?](#why-migrate)
@@ -80,7 +85,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - uses: actions/checkout@v4
 
@@ -122,6 +127,7 @@ jobs:
   build:
     uses: samuelho-dev/git-flow/.github/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app
       push: true
     secrets: inherit
@@ -144,7 +150,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - uses: actions/checkout@v4
 
@@ -198,6 +204,7 @@ jobs:
   build:
     uses: samuelho-dev/git-flow/.github/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app
       push: true
       scan: true      # Trivy scanning
@@ -224,7 +231,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - uses: actions/checkout@v4
 
@@ -268,10 +275,11 @@ jobs:
   build:
     uses: samuelho-dev/git-flow/.github/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app
       platforms: linux/amd64,linux/arm64,linux/arm/v7
       push: true
-      cache-registry: true
+      cache-repository: build-cache.build-cache.svc.cluster.local:5000/<your-repo>/buildcache
     secrets: inherit
 ```
 
@@ -296,7 +304,7 @@ on:
 
 jobs:
   scan:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - uses: actions/checkout@v4
 
@@ -352,7 +360,7 @@ on:
 
 jobs:
   scan:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - uses: actions/checkout@v4
         with:
@@ -398,7 +406,7 @@ on:
 
 jobs:
   sbom:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - uses: actions/checkout@v4
 
@@ -461,7 +469,7 @@ on:
 
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - uses: actions/checkout@v4
 
@@ -520,7 +528,7 @@ on:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - uses: actions/checkout@v4
 
@@ -580,7 +588,7 @@ on:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - uses: actions/checkout@v4
 
@@ -644,7 +652,7 @@ on:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - uses: actions/checkout@v4
 
@@ -721,7 +729,7 @@ on:
 
 jobs:
   apply:
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     environment: production
     steps:
       - uses: actions/checkout@v4
@@ -805,7 +813,7 @@ jobs:
   # Old workflow (to be deprecated)
   build-old:
     name: Build (Old - Deprecated)
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       # ... existing inline steps ...
 
@@ -814,6 +822,7 @@ jobs:
     name: Build (New - Testing)
     uses: samuelho-dev/git-flow/.github/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app
       push: true
     secrets: inherit
@@ -822,7 +831,7 @@ jobs:
   compare:
     name: Compare Results
     needs: [build-old, build-new]
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       - name: Compare outputs
         run: |
@@ -852,7 +861,7 @@ jobs:
   build-inline:
     name: Build (Inline)
     if: github.event_name == 'push' || !inputs.use-reusable-workflow
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       # ... inline steps ...
 
@@ -861,6 +870,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.use-reusable-workflow
     uses: samuelho-dev/git-flow/.github/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app
     secrets: inherit
 ```
@@ -881,20 +891,21 @@ jobs:
   build:
     uses: samuelho-dev/git-flow/.github/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app
     secrets: inherit
 
   # ⏳ Not migrated yet: Still using inline steps
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       # ... inline deployment steps ...
 
   # ⏳ Not migrated yet: Still using inline steps
   notify:
     needs: deploy
-    runs-on: ubuntu-latest
+    runs-on: <your-repo>-runners
     steps:
       # ... inline notification steps ...
 ```
@@ -934,6 +945,7 @@ jobs:
   build:
     uses: samuelho-dev/git-flow/.github/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app
     secrets: inherit  # ← Add this
 ```
@@ -945,6 +957,7 @@ jobs:
   build:
     uses: samuelho-dev/git-flow/.github/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app
     secrets:
       registry-password: ${{ secrets.GITHUB_TOKEN }}
@@ -999,6 +1012,7 @@ jobs:
   build:
     uses: samuelho-dev/git-flow/.github/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: ${{ github.event.repository.name }}  # ← Evaluate in caller
       push: ${{ github.ref == 'refs/heads/main' }}  # ← Conditional logic
 ```
@@ -1058,6 +1072,7 @@ jobs:
   build:
     uses: samuelho-dev/git-flow/.github/docker-build-push.yml@v1
     with:
+      runs-on: <your-repo>-dind-runners
       image: my-app  # ← Required input
       push: true
     secrets: inherit
