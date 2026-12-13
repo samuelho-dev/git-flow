@@ -1,4 +1,4 @@
-# Self-hosted runner labels that actionlint should accept in runs-on.
+# Homelab runner scale sets (ai-dev-env github-actions-runners chart) this repo's jobs use.
 self-hosted-runner:
   labels:
-    - homelab-runners
+    - git-flow-runners
