@@ -47,11 +47,16 @@ on:
         required: false
         type: boolean
         default: true
-      cache-registry:
-        description: 'Use registry cache for faster builds'
+      cache-repository:
+        description: 'Registry repository for the BuildKit layer cache, without a tag; the image name is the tag. The in-cluster build-cache registry (build-cache.build-cache.svc.cluster.local:5000/<repo>/buildcache) takes its login from the runner pool. Empty: no layer cache.'
         required: false
-        type: boolean
-        default: true
+        type: string
+        default: ''
+      trivy-server:
+        description: "Trivy server URL for client/server scans with the runner image's Trivy (for example the in-cluster http://trivy-service.trivy-system.svc.cluster.local:4954). Empty: install Trivy and download its database."
+        required: false
+        type: string
+        default: ''
       build-args:
         description: 'Build arguments (KEY=VALUE, one per line)'
         required: false
@@ -68,10 +73,9 @@ on:
         type: boolean
         default: false
       runs-on:
-        description: 'Runner label to execute the job on'
-        required: false
+        description: "Self-hosted runner label with a Docker daemon (a dind pool of the caller's repository)"
+        required: true
         type: string
-        default: 'homelab-runners'
       cosign-identity-regexp:
         description: 'Cosign certificate identity regexp for verification. Defaults to this (git-flow) reusable workflow repo, since the OIDC identity of a reusable workflow is its own path, not the caller. Override when forking git-flow under another org.'
         required: false
@@ -130,6 +134,29 @@ jobs:
           driver-opts: |
             image=moby/buildkit:latest
             network=host
+          # The in-cluster build-cache registry serves plain HTTP.
+          buildkitd-config-inline: |
+            [registry."build-cache.build-cache.svc.cluster.local:5000"]
+              http = true
+
+      # The caller's runner pool carries BUILD_CACHE_USERNAME and BUILD_CACHE_PASSWORD. `docker
+      # login` validates through the dind daemon, which reaches registries over HTTPS only, so
+      # the login goes straight into the Docker config Buildx passes to BuildKit.
+      - name: Log in to the build cache
+        if: startsWith(inputs.cache-repository, 'build-cache.build-cache.svc.cluster.local:5000/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${BUILD_CACHE_USERNAME:?missing: the runner pool provides the build-cache login}"
+          : "${BUILD_CACHE_PASSWORD:?missing: the runner pool provides the build-cache login}"
+          auth=$(printf '%s:%s' "$BUILD_CACHE_USERNAME" "$BUILD_CACHE_PASSWORD" | base64 -w0)
+          echo "::add-mask::$auth"
+          config="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+          mkdir -p "$(dirname "$config")"
+          [ -s "$config" ] || echo '{}' > "$config"
+          jq --arg auth "$auth" '.auths["build-cache.build-cache.svc.cluster.local:5000"].auth = $auth' \
+            "$config" > "$config.new"
+          mv "$config.new" "$config"
 
       - name: Log in to container registry
         if: inputs.push
@@ -180,19 +207,21 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: ${{ steps.build-args.outputs.args }}
           secrets: ${{ secrets.build-secrets }}
-          cache-from: ${{ inputs.cache-registry && format('type=registry,ref={0}/{1}/{2}:buildcache', inputs.registry, github.repository_owner, inputs.image) || 'type=gha' }}
+          cache-from: ${{ inputs.cache-repository && format('type=registry,ref={0}:{1}', inputs.cache-repository, inputs.image) || '' }}
           # mode=min: export only the final image's layers. mode=max re-packs and
           # writes every intermediate stage (the fat builder node_modules / nx build
           # layers), which on ghcr took ~6min to prepare + minutes-per-layer to write,
           # blowing past timeout-minutes. ignore-error keeps a slow/failed cache export
-          # from ever failing the build+push itself.
-          cache-to: ${{ inputs.cache-registry && format('type=registry,ref={0}/{1}/{2}:buildcache,mode=min,ignore-error=true', inputs.registry, github.repository_owner, inputs.image) || 'type=gha,mode=min,ignore-error=true' }}
+          # (or a read-only login) from ever failing the build+push itself.
+          cache-to: ${{ inputs.cache-repository && format('type=registry,ref={0}:{1},mode=min,ignore-error=true', inputs.cache-repository, inputs.image) || '' }}
           provenance: true
           sbom: false
 
       - name: Run Trivy vulnerability scanner (table output)
         if: inputs.scan
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        env:
+          TRIVY_SERVER: ${{ inputs.trivy-server }}
         with:
           image-ref: ${{ inputs.registry }}/${{ github.repository_owner }}/${{ inputs.image }}@${{ steps.build.outputs.digest }}
           format: 'table'
@@ -200,10 +229,15 @@ jobs:
           timeout: '10m'
           exit-code: '0' # Don't fail on vulnerabilities, just report
           version: 'v0.69.3'
+          # The action otherwise keeps Trivy's database and binary in GitHub's Actions cache.
+          cache: 'false'
+          skip-setup-trivy: ${{ inputs.trivy-server != '' }}
 
       - name: Run Trivy vulnerability scanner (SARIF output)
         if: inputs.scan && inputs.upload-sarif
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        env:
+          TRIVY_SERVER: ${{ inputs.trivy-server }}
         with:
           image-ref: ${{ inputs.registry }}/${{ github.repository_owner }}/${{ inputs.image }}@${{ steps.build.outputs.digest }}
           format: 'sarif'
@@ -211,6 +245,8 @@ jobs:
           severity: ${{ inputs.severity }}
           timeout: '10m'
           version: 'v0.69.3'
+          cache: 'false'
+          skip-setup-trivy: ${{ inputs.trivy-server != '' }}
 
       - name: Upload Trivy scan results to GitHub Security
         if: inputs.scan && inputs.upload-sarif

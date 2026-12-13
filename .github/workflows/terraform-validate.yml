@@ -102,6 +102,8 @@ jobs:
           severity: ${{ inputs.severity }}
           exit-code: '0'
           version: 'v0.69.3'
+          # The action otherwise keeps Trivy's database and binary in GitHub's Actions cache.
+          cache: 'false'
 
       - name: Record result
         id: done

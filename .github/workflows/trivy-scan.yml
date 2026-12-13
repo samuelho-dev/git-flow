@@ -95,6 +95,8 @@ jobs:
           timeout: ${{ inputs.timeout }}
           trivyignores: '.trivyignore'
           version: 'v0.69.3'
+          # The action otherwise keeps Trivy's database and binary in GitHub's Actions cache.
+          cache: 'false'
 
       - name: Count findings
         id: count
