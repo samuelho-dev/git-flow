@@ -48,10 +48,9 @@ on:
         type: number
         default: 1
       runs-on:
-        description: 'Runner label to execute the job on'
-        required: false
+        description: 'Runner label to run the job on (required, homelab runner label)'
+        required: true
         type: string
-        default: 'ubuntu-latest'
     outputs:
       ok:
         description: 'true when the smoke check passed'

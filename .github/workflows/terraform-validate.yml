@@ -36,10 +36,9 @@ on:
         type: string
         default: 'HIGH,CRITICAL'
       runs-on:
-        description: 'Runner label to execute the job on'
-        required: false
+        description: 'Runner label to run the job on (required, homelab runner label)'
+        required: true
         type: string
-        default: 'ubuntu-latest'
     outputs:
       result:
         description: 'Validate result (success|failure)'

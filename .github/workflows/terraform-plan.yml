@@ -67,10 +67,9 @@ on:
         type: boolean
         default: false
       runs-on:
-        description: 'Runner label to execute the job on'
-        required: false
+        description: 'Runner label to run the job on (required, homelab runner label)'
+        required: true
         type: string
-        default: 'ubuntu-latest'
     secrets:
       aws-role-arn:
         description: 'IAM role ARN to assume via GitHub OIDC'

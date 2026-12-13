@@ -1,0 +1,4 @@
+# Self-hosted runner labels that actionlint should accept in runs-on.
+self-hosted-runner:
+  labels:
+    - homelab-runners

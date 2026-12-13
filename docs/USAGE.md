@@ -363,6 +363,7 @@ Lint and validate Helm charts with optional per-values-file runs, dependency bui
 | `oci-registry` | string | `ghcr.io` | OCI registry for dependency pull |
 | `kubeconform` | boolean | `true` | Pipe `helm template` output through kubeconform |
 | `kubernetes-version` | string | `master` | Kubernetes schema version for kubeconform |
+| `runs-on` | string | **required** | Runner label to run the job on (homelab runner) |
 
 #### Secrets
 
@@ -386,6 +387,7 @@ jobs:
     uses: samuelho-dev/git-flow/.github/workflows/helm-lint.yml@v1
     with:
       chart-path: charts/my-app
+      runs-on: homelab-runners
 ```
 
 **Lint against multiple values files:**
@@ -395,6 +397,7 @@ jobs:
     uses: samuelho-dev/git-flow/.github/workflows/helm-lint.yml@v1
     with:
       chart-path: charts/my-app
+      runs-on: homelab-runners
       values-files: |
         values-dev.yaml
         values-prod.yaml
@@ -407,6 +410,7 @@ jobs:
     uses: samuelho-dev/git-flow/.github/workflows/helm-lint.yml@v1
     with:
       chart-path: charts/my-app
+      runs-on: homelab-runners
       kubeconform: false
       lint-strict: false
 ```
@@ -491,7 +495,7 @@ jobs:
 
 ### `terraform-validate.yml`
 
-Validate Terraform configuration with formatting checks and security scanning. Runs on `ubuntu-latest` with no cloud credentials required.
+Validate Terraform configuration with formatting checks and security scanning. Runs on the runner passed as `runs-on`, with no cloud credentials required.
 
 #### Inputs
 
@@ -503,6 +507,7 @@ Validate Terraform configuration with formatting checks and security scanning. R
 | `format-check` | boolean | `true` | Check Terraform formatting (`terraform fmt -check`) |
 | `security-scan` | boolean | `true` | Run security scanning |
 | `severity` | string | `HIGH,CRITICAL` | Minimum severity to flag |
+| `runs-on` | string | **required** | Runner label to run the job on (homelab runner) |
 
 #### Outputs
 
@@ -519,6 +524,7 @@ jobs:
     uses: samuelho-dev/git-flow/.github/workflows/terraform-validate.yml@v1
     with:
       terraform-path: terraform/environments/prod
+      runs-on: homelab-runners
 ```
 
 **Validation with security scan disabled:**
@@ -528,6 +534,7 @@ jobs:
     uses: samuelho-dev/git-flow/.github/workflows/terraform-validate.yml@v1
     with:
       terraform-path: terraform/environments/prod
+      runs-on: homelab-runners
       security-scan: false
 ```
 
@@ -549,6 +556,7 @@ Generate a Terraform plan and post a summary comment on the PR. Plans are stored
 | `plan-artifact-name` | string | `tfplan` | Name for the uploaded plan artifact |
 | `post-pr-comment` | boolean | `true` | Comment plan summary on PR |
 | `cost-estimation` | boolean | `false` | Run Infracost cost estimation |
+| `runs-on` | string | **required** | Runner label to run the job on (homelab runner) |
 
 #### Secrets
 
@@ -579,6 +587,7 @@ jobs:
     uses: samuelho-dev/git-flow/.github/workflows/terraform-plan.yml@v1
     with:
       terraform-path: terraform/environments/prod
+      runs-on: homelab-runners
     secrets:
       aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
 ```
@@ -594,6 +603,7 @@ jobs:
     uses: samuelho-dev/git-flow/.github/workflows/terraform-plan.yml@v1
     with:
       terraform-path: terraform/environments/prod
+      runs-on: homelab-runners
       cost-estimation: true
       var-file: prod.tfvars
     secrets:
@@ -619,6 +629,7 @@ Download and verify the archived plan produced by `terraform-plan.yml` before ex
 | `terraform-cli-config` | string | `''` | Preinstalled CLI config path (sets `TF_CLI_CONFIG_FILE`, e.g. an offline provider mirror); skips setup-terraform and requires the runner's `terraform` to equal `terraform-version` exactly |
 | `aws-region` | string | `us-west-2` | AWS region |
 | `environment` | string | `''` | GitHub environment name for approval gate |
+| `runs-on` | string | **required** | Runner label to run the job on (homelab runner) |
 
 #### Secrets
 
@@ -644,6 +655,7 @@ jobs:
     uses: samuelho-dev/git-flow/.github/workflows/terraform-plan.yml@v1
     with:
       terraform-path: terraform/environments/prod
+      runs-on: homelab-runners
     secrets:
       aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
 
@@ -652,6 +664,7 @@ jobs:
     uses: samuelho-dev/git-flow/.github/workflows/terraform-apply.yml@v1
     with:
       terraform-path: terraform/environments/prod
+      runs-on: homelab-runners
       plan-artifact-name: ${{ needs.plan.outputs.plan-artifact-name }}
       plan-sha256: ${{ needs.plan.outputs.plan-sha256 }}
       plan-run-attempt: ${{ needs.plan.outputs.plan-attempt }}
@@ -678,6 +691,7 @@ Deploy a service to AWS ECS Express Mode via GitHub OIDC. No static credentials 
 | `infrastructure-role-arn` | string | **required** | IAM role ARN for ECS infrastructure operations |
 | `aws-region` | string | `us-west-2` | AWS region |
 | `environment` | string | `''` | GitHub environment name for approval gate |
+| `runs-on` | string | **required** | Runner label to run the job on (homelab runner) |
 
 #### Secrets
 
@@ -711,6 +725,7 @@ jobs:
     uses: samuelho-dev/git-flow/.github/workflows/ecs-deploy.yml@v1
     with:
       service-name: my-app-prod
+      runs-on: homelab-runners
       image: ${{ needs.build.outputs.tags }}
       execution-role-arn: ${{ vars.ECS_EXECUTION_ROLE_ARN }}
       infrastructure-role-arn: ${{ vars.ECS_INFRA_ROLE_ARN }}
@@ -737,6 +752,7 @@ Poll a JSON `/health` endpoint until the service is healthy. Set `soak-passes: 1
 | `retries` | number | `20` | Maximum probe attempts before failing |
 | `interval-seconds` | number | `15` | Seconds between probes |
 | `soak-passes` | number | `1` | Consecutive passing probes required (`1` = first-success smoke) |
+| `runs-on` | string | **required** | Runner label to run the job on (homelab runner) |
 
 #### Outputs
 
@@ -754,6 +770,7 @@ jobs:
     uses: samuelho-dev/git-flow/.github/workflows/ecs-deploy.yml@v1
     with:
       service-name: my-app-prod
+      runs-on: homelab-runners
       image: ghcr.io/org/my-app:sha-${{ github.sha }}
       execution-role-arn: ${{ vars.ECS_EXECUTION_ROLE_ARN }}
       infrastructure-role-arn: ${{ vars.ECS_INFRA_ROLE_ARN }}
@@ -765,6 +782,7 @@ jobs:
     uses: samuelho-dev/git-flow/.github/workflows/ecs-smoke.yml@v1
     with:
       url: https://my-app.example.com
+      runs-on: homelab-runners
       expected-version: ${{ github.sha }}
       retries: 20
       interval-seconds: 15
@@ -777,6 +795,7 @@ jobs:
     uses: samuelho-dev/git-flow/.github/workflows/ecs-smoke.yml@v1
     with:
       url: https://my-app.example.com
+      runs-on: homelab-runners
       soak-passes: 5
       interval-seconds: 30
 ```
