@@ -121,6 +121,8 @@ jobs:
           output: 'trivy-sbom-results.sarif'
           severity: 'HIGH,CRITICAL'
           timeout: '10m'
+          # The action otherwise keeps Trivy's database and binary in GitHub's Actions cache.
+          cache: 'false'
 
       - name: Upload SBOM scan results to GitHub Security
         if: inputs.scan-sbom
