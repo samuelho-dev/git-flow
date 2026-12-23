@@ -251,6 +251,13 @@ Contributions are welcome! Please:
 4. Push to the branch (`git push origin feature/amazing-workflow`)
 5. Open a Pull Request
 
+The source lives on [Tangled](https://tangled.org/samuelho.tngl.sh/git-flow). [GitHub](https://github.com/samuelho-dev/git-flow) has a copy, updated every 5 minutes, which is the one your workflows call. Issues and pull requests are welcome on both.
+
+For maintainers:
+
+- Push branches and tags to Tangled. The tests run there on every push, and not on GitHub.
+- Merge on Tangled with a merge commit, never with GitHub's merge button. A merge on GitHub stops the copy of `main`, and after a squash the pull request on GitHub stays open.
+
 ## 📝 License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
