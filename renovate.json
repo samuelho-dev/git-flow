@@ -23,11 +23,9 @@
       "automerge": false
     },
     {
-      "description": "Automerge digest updates for pinned actions (security patches)",
+      "description": "Let digest updates for pinned actions age before proposing them",
       "matchManagers": ["github-actions"],
       "matchUpdateTypes": ["digest"],
-      "automerge": true,
-      "automergeType": "pr",
       "minimumReleaseAge": "3 days"
     },
     {
@@ -52,14 +50,6 @@
         "^github/codeql"
       ],
       "groupName": "Security scanning actions"
-    },
-    {
-      "description": "Official GitHub Actions - low risk, can automerge minor/patch",
-      "matchManagers": ["github-actions"],
-      "matchPackagePatterns": ["^actions/"],
-      "matchUpdateTypes": ["minor", "patch"],
-      "automerge": true,
-      "automergeType": "pr"
     },
     {
       "description": "Major version updates require manual review",
